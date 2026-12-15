@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0B1222">
+<title>NCG Player</title>
+<style>
+@font-face{font-family:Poppins;font-weight:500;src:url(fonts/poppins-latin-500-normal.woff2) format("woff2")}
+@font-face{font-family:Poppins;font-weight:600;src:url(fonts/poppins-latin-600-normal.woff2) format("woff2")}
+@font-face{font-family:Roboto;font-weight:400;src:url(fonts/roboto-latin-400-normal.woff2) format("woff2")}
+@font-face{font-family:Roboto;font-weight:500;src:url(fonts/roboto-latin-500-normal.woff2) format("woff2")}
+:root{--u:min(1vw,1.7778vh);--amber:#FFAA00;--blue:#045CB4;--mute:#AFC0D6;--line:#25385A;--ease:cubic-bezier(.22,1,.36,1)}
+*{box-sizing:border-box}
+html,body{margin:0;min-height:100%;background:#070C17;color:#fff;font:400 max(15px,calc(var(--u)*1.5))/1.5 Roboto,system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+body{min-height:100vh;display:flex;align-items:center;justify-content:center;padding:24px;background:radial-gradient(120% 90% at 80% 0%,#1B3766 0%,#0F1A2E 45%,#070C17 100%)}
+.wrap{width:min(100%,760px);display:flex;flex-direction:column;align-items:center;gap:24px;text-align:center;animation:up .8s var(--ease)}
+@keyframes up{from{opacity:0;transform:translateY(16px)}}
+.logo{width:min(70%,360px)}
+h1{margin:0;font:600 max(22px,calc(var(--u)*2.6))/1.2 Poppins,sans-serif}
+p{margin:0;color:var(--mute)}
+.card{width:100%;background:rgba(21,34,59,.85);border:1px solid var(--line);border-radius:16px;padding:32px;display:flex;flex-direction:column;gap:16px;text-align:left}
+label{font:500 1em Poppins,sans-serif}
+input{width:100%;font:inherit;font-size:1.15em;color:#fff;background:#0B1222;border:2px solid var(--line);border-radius:10px;padding:14px 16px;outline:none}
+input:focus{border-color:var(--amber)}
+button{font:600 1.05em Poppins,sans-serif;border:2px solid transparent;border-radius:10px;padding:14px 24px;cursor:pointer;background:var(--blue);color:#fff;min-height:56px}
+button:focus-visible,button:hover{outline:none;border-color:var(--amber)}
+button.ghost{background:transparent;border-color:var(--line);color:#fff}
+.row{display:flex;gap:16px;flex-wrap:wrap}.row>*{flex:1}
+.err{color:#FFB4A8;min-height:1.5em;margin:0}
+.code{font:600 max(48px,calc(var(--u)*8))/1 Poppins,sans-serif;letter-spacing:.18em;color:var(--amber);text-align:center;padding:16px 0 8px;margin-right:-.18em}
+.code span{display:inline-block;animation:pop .5s var(--ease) both}
+@keyframes pop{from{opacity:0;transform:translateY(30%) scale(.8)}}
+.steps{margin:0;padding-left:1.3em;color:#E2E8F0}.steps li{margin:4px 0}
+.wait{display:flex;align-items:center;gap:12px;justify-content:center;color:var(--mute)}
+.dot{width:10px;height:10px;border-radius:50%;background:var(--amber);animation:pulse 1.4s ease-in-out infinite}
+@keyframes pulse{50%{transform:scale(.5);opacity:.4}}
+.ring{width:72px;height:72px}
+.ring circle{fill:none;stroke-width:6}.ring .bg{stroke:rgba(255,255,255,.1)}.ring .fg{stroke:var(--amber);stroke-linecap:round;stroke-dasharray:201;stroke-dashoffset:201;transform:rotate(-90deg);transform-origin:center}
+.ok{width:64px;height:64px;border-radius:50%;background:#34D399;color:#0B1222;display:flex;align-items:center;justify-content:center;font:600 34px Poppins;animation:pop .6s cubic-bezier(.34,1.56,.64,1)}
+small{color:var(--mute)}
+a{color:var(--amber)}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<div class="wrap" id="root"><img class="logo" src="logo.png" alt="NCG Express"><div class="wait"><span class="dot"></span>Starting</div></div>
+<script>
+(function () {
+  'use strict';
+  var KEY = 'ncg.setup', root = document.getElementById('root');
+  var cfg = {}; try { cfg = JSON.parse(localStorage.getItem(KEY) || '{}') || {}; } catch (e) {}
+  var save = function () { try { localStorage.setItem(KEY, JSON.stringify(cfg)); } catch (e) {} };
+  var params = new URLSearchParams(location.search);
+  if (params.has('reset')) { cfg = { server: cfg.server }; save(); }
+  var fromServer = /^https?:$/.test(location.protocol);
+  if (fromServer && !cfg.server) cfg.server = location.origin;
+
+  function el(tag, attrs) {
+    var e = document.createElement(tag), kids = Array.prototype.slice.call(arguments, 2);
+    for (var k in attrs || {}) { var v = attrs[k]; if (v == null) continue; if (k.indexOf('on') === 0) e.addEventListener(k.slice(2), v); else if (k === 'text') e.textContent = v; else e.setAttribute(k, v); }
+    kids.forEach(function (c) { if (c != null) e.append(c.nodeType ? c : document.createTextNode(c)); });
+    return e;
+  }
+  function screen() { var kids = Array.prototype.slice.call(arguments); root.replaceChildren.apply(root, [el('img', { class: 'logo', src: 'logo.png', alt: 'NCG Express' })].concat(kids)); root.style.animation = 'none'; void root.offsetWidth; root.style.animation = ''; var f = root.querySelector('[autofocus]'); if (f) f.focus(); }
+
+  // JSONP: works from the app's built-in page and from any server address, with no CORS setup.
+  var seq = 0;
+  function call(server, path, ms) {
+    return new Promise(function (res, rej) {
+      var name = '__ncg' + (++seq), s = document.createElement('script'), done = false;
+      var fin = function (err, data) { if (done) return; done = true; delete window[name]; s.remove(); err ? rej(err) : res(data); };
+      window[name] = function (d) { fin(null, d); };
+      s.onerror = function () { fin(new Error('unreachable')); };
+      setTimeout(function () { fin(new Error('timeout')); }, ms || 6000);
+      s.src = server + path + (path.indexOf('?') < 0 ? '?' : '&') + 'cb=' + name + '&t=' + Date.now();
+      document.head.append(s);
+    });
+  }
+  function normalise(s) {
+    s = String(s || '').trim(); if (!s) return '';
+    if (!/^https?:\/\//i.test(s)) s = 'http://' + s;
+    try { var u = new URL(s); return u.origin; } catch (e) { return ''; }
+  }
+  function playerUrl() { return cfg.server + '/player?bus=' + encodeURIComponent(cfg.bus) + '&token=' + encodeURIComponent(cfg.token) + (cfg.player ? '&v=' + cfg.player : ''); }
+
+  // ---------- 1. server address
+  function askServer(errText) {
+    var input = el('input', { id: 'server', type: 'text', inputmode: 'url', autocapitalize: 'off', spellcheck: 'false', autocomplete: 'off', placeholder: '192.168.1.20:3000', value: cfg.server ? cfg.server.replace(/^http:\/\//, '') : '', autofocus: '' });
+    var err = el('p', { class: 'err', role: 'alert', text: errText || '' });
+    var go = el('button', { id: 'connect', type: 'submit', text: 'Connect' });
+    var form = el('form', { class: 'card', novalidate: '', onsubmit: function (e) {
+      e.preventDefault(); var s = normalise(input.value);
+      if (!s) { err.textContent = 'Type the address shown on the admin computer, for example 192.168.1.20:3000'; return; }
+      go.disabled = true; go.textContent = 'Connecting…'; err.textContent = '';
+      call(s, '/api/health').then(function (h) { if (!h || !h.ok) throw 0; cfg.server = s; cfg.player = h.player; save(); pair(); })
+        .catch(function () { err.textContent = 'Could not reach ' + s + '. Check that the admin computer is on the same Wi-Fi and the app is running.'; go.disabled = false; go.textContent = 'Connect'; });
+    } }, el('label', { for: 'server', text: 'Server address' }), input, el('small', { text: 'Shown in the NCG Ad Control window on the admin computer, or your web address.' }), err,
+      el('div', { class: 'row' }, go, el('button', { type: 'button', class: 'ghost', text: 'I have a player link', onclick: askLink })));
+    screen(el('h1', { text: 'Set up this screen' }), el('p', { text: 'Step 1 of 2. Connect to the NCG Express system.' }), form);
+  }
+  function askLink() {
+    var input = el('input', { id: 'link', type: 'url', autocomplete: 'off', placeholder: 'http://…/player?bus=…&token=…', autofocus: '' });
+    var err = el('p', { class: 'err', role: 'alert' });
+    screen(el('h1', { text: 'Paste a player link' }), el('form', { class: 'card', novalidate: '', onsubmit: function (e) {
+      e.preventDefault();
+      try { var u = new URL(input.value.trim()), b = u.searchParams.get('bus'), t = u.searchParams.get('token'); if (!b || !t) throw 0;
+        cfg.server = u.origin; cfg.bus = b; cfg.token = t; save(); start(true); } catch (x) { err.textContent = 'That is not a player link. Copy it from Fleet, Edit in the admin panel.'; }
+    } }, el('label', { for: 'link', text: 'Player link' }), input, err, el('div', { class: 'row' }, el('button', { type: 'submit', text: 'Use this link' }), el('button', { type: 'button', class: 'ghost', text: 'Back', onclick: function () { askServer(); } }))));
+  }
+
+  // ---------- 2. pairing code
+  var pollTimer = null;
+  function newCode() { var A = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789', c = '', r = new Uint8Array(6); crypto.getRandomValues(r); for (var i = 0; i < 6; i++) c += A[r[i] % A.length]; return c; }
+  function pair() {
+    clearTimeout(pollTimer);
+    var code = newCode(), born = Date.now(), status = el('div', { class: 'wait' }, el('span', { class: 'dot' }), 'Waiting for head office');
+    var codeEl = el('div', { class: 'code', id: 'code', 'aria-label': 'Pairing code ' + code.split('').join(' ') });
+    code.split('').forEach(function (ch, i) { codeEl.append(el('span', { style: 'animation-delay:' + i * 70 + 'ms', text: ch })); });
+    screen(el('h1', { text: 'Pair this screen with a bus' }), el('p', { text: 'Step 2 of 2. Connected to ' + cfg.server.replace(/^https?:\/\//, '') }),
+      el('div', { class: 'card' }, codeEl, el('ol', { class: 'steps' }, el('li', { text: 'Open the NCG Express admin panel.' }), el('li', { text: 'Go to Fleet and choose “Pair a screen”.' }), el('li', { text: 'Type this code and pick the bus.' })), status),
+      el('div', { class: 'row', style: 'width:100%' }, el('button', { type: 'button', class: 'ghost', text: 'Change server', onclick: function () { clearTimeout(pollTimer); askServer(); } }), el('button', { type: 'button', class: 'ghost', text: 'New code', onclick: pair })));
+    call(cfg.server, '/api/pair/start?code=' + code + '&label=' + encodeURIComponent(navigator.userAgent.slice(0, 60))).catch(function () {});
+    (function poll() {
+      if (Date.now() - born > 25 * 60000) { pair(); return; }
+      call(cfg.server, '/api/pair/status?code=' + code).then(function (r) {
+        if (r.state === 'paired') { cfg.bus = r.bus; cfg.token = r.token; cfg.player = r.player; save(); paired(r); return; }
+        if (r.state === 'unknown') call(cfg.server, '/api/pair/start?code=' + code).catch(function () {});
+        status.lastChild.textContent = 'Waiting for head office'; pollTimer = setTimeout(poll, 3000);
+      }).catch(function () { status.lastChild.textContent = 'Lost the connection. Retrying…'; pollTimer = setTimeout(poll, 5000); });
+    })();
+  }
+  function paired(r) {
+    screen(el('div', { class: 'ok', text: '✓' }), el('h1', { text: 'Paired with bus ' + r.bus }), el('p', { text: r.route || 'Starting the passenger display…' }));
+    setTimeout(function () { go(true); }, 1800);
+  }
+
+  // ---------- 3. start the passenger display
+  function go(online) { if (online) { cfg.lastGo = cfg.player || 'x'; save(); } location.replace(playerUrl()); }
+  function start(fresh) {
+    var secs = fresh ? 1 : 5, ring = null, label = el('p', { id: 'starting' });
+    var NS = 'http://www.w3.org/2000/svg', svg = document.createElementNS(NS, 'svg'); svg.setAttribute('viewBox', '0 0 72 72'); svg.setAttribute('class', 'ring');
+    [['bg'], ['fg']].forEach(function (c) { var ci = document.createElementNS(NS, 'circle'); ci.setAttribute('cx', 36); ci.setAttribute('cy', 36); ci.setAttribute('r', 32); ci.setAttribute('class', c[0]); svg.append(ci); });
+    ring = svg.lastChild; ring.style.transition = 'stroke-dashoffset ' + secs + 's linear';
+    var change = el('button', { type: 'button', class: 'ghost', text: 'Change setup', onclick: function () { clearTimeout(t); cfg = { server: cfg.server }; save(); askServer(); } });
+    screen(el('h1', { text: 'Bus ' + cfg.bus }), svg, label, change);
+    requestAnimationFrame(function () { requestAnimationFrame(function () { ring.style.strokeDashoffset = 0; }); });
+    label.textContent = 'Starting the passenger display';
+    var t = setTimeout(function attempt() {
+      label.textContent = 'Connecting to ' + cfg.server.replace(/^https?:\/\//, '') + '…';
+      call(cfg.server, '/api/health', 6000).then(function (h) { cfg.player = h.player; save(); go(true); })
+        .catch(function () {
+          if (cfg.lastGo) { label.textContent = 'No signal. Playing saved ads.'; setTimeout(function () { go(false); }, 800); }
+          else { label.textContent = 'Cannot reach the server yet. Trying again in 10 seconds.'; t = setTimeout(attempt, 10000); }
+        });
+    }, secs * 1000);
+  }
+
+  if (cfg.bus && cfg.token && cfg.server) start(false);
+  else if (cfg.server && fromServer) pair();
+  else askServer();
+})();
+</script>
+</body>
+</html>

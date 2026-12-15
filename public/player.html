@@ -1,0 +1,390 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#0B1222">
+<title>NCG Express · Passenger display</title>
+<link rel="stylesheet" href="/assets/fonts.css">
+<style>
+/* NCG Express passenger information display. Sized in --u so it scales from a phone to a 32" bus screen. */
+:root{--u:min(1vw,1.7778vh);--navy:#0B1222;--navy2:#0E1729;--card:#15223B;--blue:#045CB4;--blue2:#3A87C6;--sky:#7CC0F5;--amber:#FFAA00;--mute:#AFC0D6;--ok:#34D399;
+  --ease:cubic-bezier(.22,1,.36,1);--spring:cubic-bezier(.34,1.56,.64,1)}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:#000;overflow:hidden;cursor:none;color:#fff;font-family:Roboto,system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+#scr{position:fixed;inset:0;display:grid;background:var(--navy)}
+#scr.pid{grid-template-columns:minmax(0,1fr) 24%;grid-template-rows:minmax(0,1fr) 11% 9%}
+#scr.full{grid-template-columns:1fr;grid-template-rows:1fr}
+#scr.full .side,#scr.full .route,#scr.full .tick{display:none}
+
+/* ad zone */
+.adz{position:relative;overflow:hidden;background:#000;isolation:isolate}
+.layer{position:absolute;inset:0;overflow:hidden;opacity:0;will-change:opacity,transform}
+.layer>img,.layer>video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block}
+.layer>.bd{filter:blur(calc(var(--u)*3)) brightness(.45) saturate(1.2);transform:scale(1.15)}
+.layer>.fg.contain{object-fit:contain}
+.layer.kb>.fg{animation:kb var(--d,10s) linear forwards}
+@keyframes kb{from{transform:scale(1)}to{transform:scale(1.07) translate(-.8%,-.6%)}}
+/* three entrance styles, used in turn so the loop never feels static */
+.layer.t0{transform:scale(1.06)}
+.layer.t1{transform:translateX(6%)}
+.layer.t2{clip-path:inset(0 0 0 100%);opacity:1}
+.layer.in{opacity:1;transform:none;clip-path:inset(0 0 0 0);transition:opacity .9s ease,transform 1.1s var(--ease),clip-path 1s var(--ease)}
+.layer.out{opacity:0;transform:scale(.97);transition:opacity .7s ease,transform .8s ease;z-index:-1}
+.chrome{position:absolute;inset:0;pointer-events:none;z-index:3}
+.spons{position:absolute;left:calc(var(--u)*2);top:calc(var(--u)*2);display:flex;gap:calc(var(--u)*.8);align-items:center;font:500 calc(var(--u)*1.25)/1 Roboto,sans-serif;
+  opacity:0;transform:translateY(-40%);transition:opacity .5s ease .5s,transform .6s var(--ease) .5s}
+.spons.on{opacity:1;transform:none}
+.spons span{background:rgba(7,12,23,.62);padding:.5em .9em;border-radius:99px;backdrop-filter:blur(6px);white-space:nowrap}
+.spons b{color:var(--amber);font-weight:500}
+.spons span:empty{display:none}
+.prog{position:absolute;left:0;right:0;bottom:0;height:calc(var(--u)*.45);background:rgba(255,255,255,.08)}
+.prog i{display:block;height:100%;width:0;background:var(--amber)}
+.prog i.run{animation:prog var(--d,10s) linear forwards}
+@keyframes prog{to{width:100%}}
+.bug{position:absolute;right:calc(var(--u)*2);top:calc(var(--u)*2);height:calc(var(--u)*3.2);padding:calc(var(--u)*.6) calc(var(--u)*1);background:rgba(7,12,23,.6);border-radius:calc(var(--u)*.8);display:none}
+#scr.full .bug{display:block}
+.bug img{height:100%;display:block}
+
+/* idle / welcome */
+.idle{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:calc(var(--u)*2.4);text-align:center;opacity:0;transition:opacity .8s ease;
+  background:radial-gradient(120% 90% at 80% 0%,#1B3766 0%,#0F1A2E 45%,#070C17 100%);z-index:1}
+.idle.on{opacity:1}
+.idle img{width:42%;max-width:calc(var(--u)*40);animation:float 6s ease-in-out infinite}
+.idle h1{margin:0;font:600 calc(var(--u)*3.4)/1.15 Poppins,sans-serif;letter-spacing:-.01em}
+.idle p{margin:0;color:var(--mute);font-size:calc(var(--u)*1.6)}
+.road{position:relative;width:46%;height:calc(var(--u)*.35);background:rgba(255,255,255,.08);border-radius:9px;overflow:hidden}
+.road i{position:absolute;inset:0 auto 0 0;width:30%;background:var(--amber);border-radius:9px;animation:drive 2.8s var(--ease) infinite}
+@keyframes drive{from{transform:translateX(-100%)}to{transform:translateX(340%)}}
+@keyframes float{50%{transform:translateY(calc(var(--u)*-.8))}}
+
+/* side panel */
+.side{background:var(--navy2);border-left:1px solid rgba(255,255,255,.06);padding:calc(var(--u)*2.2) calc(var(--u)*2);display:flex;flex-direction:column;gap:calc(var(--u)*.6);min-width:0;overflow:hidden}
+.side .logo{width:100%;max-width:calc(var(--u)*18);margin-bottom:calc(var(--u)*1.6)}
+.clk{font:600 calc(var(--u)*5.6)/1 Poppins,sans-serif;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+.clk .c{animation:blink 2s steps(1) infinite}
+.clk .ap{font-size:.34em;font-weight:600;margin-left:.3em;color:var(--mute);letter-spacing:.02em}
+@keyframes blink{50%{opacity:.25}}
+.dt{font-size:calc(var(--u)*1.55);color:var(--mute)}
+.busno{margin-top:calc(var(--u)*1.6);font:500 calc(var(--u)*1.5)/1.3 Poppins,sans-serif}
+.busno small{display:block;color:var(--mute);font:400 calc(var(--u)*1.25)/1.4 Roboto,sans-serif}
+.conn{margin-top:auto;display:flex;align-items:flex-end;gap:calc(var(--u)*1);font-size:calc(var(--u)*1.25);color:var(--ok);transition:color .4s}
+.sig{display:flex;align-items:flex-end;gap:calc(var(--u)*.25);height:calc(var(--u)*2)}
+.sig i{width:calc(var(--u)*.55);background:currentColor;border-radius:1px;transition:background .4s}
+.sig i:nth-child(1){height:30%}.sig i:nth-child(2){height:55%}.sig i:nth-child(3){height:80%}.sig i:nth-child(4){height:100%}
+.conn.off{color:var(--amber)}.conn.off .sig i{background:#475569}
+.cnt{font-size:calc(var(--u)*1.2);color:var(--mute);margin-top:calc(var(--u)*.6)}
+
+/* route bar and ticker */
+.route{grid-column:1/3;background:var(--amber);color:#0F172A;display:flex;align-items:center;gap:calc(var(--u)*2);padding:0 calc(var(--u)*2.4);font:600 calc(var(--u)*1.85)/1 Poppins,sans-serif;white-space:nowrap;overflow:hidden}
+.route .no{background:#0F172A;color:var(--amber);padding:.32em .7em;border-radius:.35em;font-weight:600}
+.route .rn{overflow:hidden;text-overflow:ellipsis}
+.route .wel{margin-left:auto;font-weight:500;overflow:hidden;text-overflow:ellipsis}
+.route .wel.swap{animation:swap .7s var(--ease)}
+@keyframes swap{from{opacity:0;transform:translateY(60%)}}
+.tick{grid-column:1/3;background:#070C17;display:flex;align-items:center;overflow:hidden;font-size:calc(var(--u)*1.7);white-space:nowrap}
+.tick .k{background:var(--blue);height:100%;display:flex;align-items:center;padding:0 calc(var(--u)*1.6);font:600 calc(var(--u)*1.5)/1 Poppins,sans-serif;flex:none;z-index:1;letter-spacing:.04em}
+.tick .trk{flex:1;overflow:hidden;height:100%;display:flex;align-items:center}
+.tick .run{display:inline-block;padding-left:100%;animation:marq var(--t,30s) linear infinite}
+.tick .run em{font-style:normal;color:var(--amber);margin:0 1.2em}
+@keyframes marq{to{transform:translateX(-100%)}}
+
+/* urgent notice takeover */
+.notice{position:absolute;inset:0;z-index:20;display:flex;flex-direction:column;justify-content:center;gap:calc(var(--u)*2);padding:6% 8%;color:#0F172A;
+  background:repeating-linear-gradient(135deg,#FFAA00 0 calc(var(--u)*3),#FFB524 calc(var(--u)*3) calc(var(--u)*6));visibility:hidden;clip-path:circle(0% at 50% 50%);transition:clip-path .9s var(--ease),visibility 0s .9s}
+.notice.on{visibility:visible;clip-path:circle(150% at 50% 50%);transition:clip-path .9s var(--ease)}
+.notice .nk{display:flex;align-items:center;gap:calc(var(--u)*1.4);font:600 calc(var(--u)*1.9)/1 Poppins,sans-serif}
+.notice .nk img{height:calc(var(--u)*3.6);background:#0F172A;padding:calc(var(--u)*.6) calc(var(--u)*1);border-radius:calc(var(--u)*.6)}
+.notice .nm{font:700 calc(var(--u)*4.8)/1.12 Poppins,sans-serif;letter-spacing:-.01em;max-width:95%}
+.notice .nc{font:500 calc(var(--u)*1.7)/1.3 Roboto,sans-serif}
+.notice.on .nm{animation:rise .9s var(--ease) .2s both}
+@keyframes rise{from{opacity:0;transform:translateY(calc(var(--u)*3))}}
+
+/* messages and debug */
+#msg{position:fixed;inset:0;z-index:30;display:none;flex-direction:column;align-items:center;justify-content:center;gap:calc(var(--u)*2);text-align:center;padding:5%;
+  background:radial-gradient(120% 90% at 80% 0%,#1B3766 0%,#0F1A2E 45%,#070C17 100%);font:500 calc(var(--u)*2.2)/1.45 Poppins,sans-serif}
+#msg img{width:min(40%,calc(var(--u)*36))}
+#msg small{display:block;color:var(--mute);font:400 calc(var(--u)*1.5)/1.5 Roboto,sans-serif;margin-top:.6em}
+#dbg{position:fixed;left:8px;bottom:8px;max-width:calc(100% - 16px);padding:8px 12px;border-radius:8px;background:rgba(0,0,0,.78);color:#e7eaee;
+  font:400 12px/1.5 ui-monospace,Menlo,Consolas,monospace;white-space:pre-wrap;display:none;z-index:40;cursor:default}
+@media (prefers-reduced-motion:reduce){*{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}.tick .run{animation:none;padding-left:0}}
+</style>
+</head>
+<body>
+<div id="scr" class="pid">
+  <div class="adz" id="adz">
+    <div class="idle" id="idle"><img src="/assets/logo.png" alt="NCG Express"><h1 id="idleT">Welcome aboard</h1><p id="idleS">Sit back and enjoy the journey</p><div class="road"><i></i></div></div>
+    <div class="chrome"><div class="spons" id="spons"><span>Sponsored · <b id="adv"></b></span><span id="cnt"></span></div>
+      <div class="bug"><img src="/assets/logo.png" alt=""></div><div class="prog"><i id="prog"></i></div></div>
+  </div>
+  <aside class="side">
+    <img class="logo" src="/assets/logo.png" alt="NCG Express">
+    <div class="clk" id="clk">--:--</div><div class="dt" id="dt"></div>
+    <div class="busno" id="busno"></div>
+    <div class="conn" id="conn"><span class="sig"><i></i><i></i><i></i><i></i></span><span id="connT">Connecting</span></div>
+  </aside>
+  <div class="route"><span class="no" id="rno"></span><span class="rn" id="rname"></span><span class="wel" id="wel"></span></div>
+  <div class="tick"><span class="k">NCG</span><div class="trk"><span class="run" id="run"></span></div></div>
+  <div class="notice" id="notice"><div class="nk"><img src="/assets/logo.png" alt="">Service notice</div><div class="nm" id="nm"></div><div class="nc" id="nc"></div></div>
+</div>
+<div id="msg"></div>
+<div id="dbg"></div>
+<script>
+(() => {
+  'use strict';
+  const qs = new URLSearchParams(location.search);
+  const $ = (id) => document.getElementById(id);
+  const store = (k, v) => { try { v === undefined ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch (e) {} };
+  const load = (k) => { try { return localStorage.getItem(k); } catch (e) { return null; } };
+  const BUS = qs.get('bus') || load('ncg.bus'), TOKEN = qs.get('token') || load('ncg.token');
+  const PREVIEW = qs.has('preview');                 // admin preview: no heartbeats, no play counting
+  if (qs.get('bus') && !PREVIEW) { store('ncg.bus', BUS); store('ncg.token', TOKEN); }
+  const FAST = qs.has('fast'), SOUND = qs.has('sound'), FORCE = qs.get('layout');
+  const T = { sync: FAST ? 2500 : 15000, beat: FAST ? 2000 : 30000, flush: FAST ? 1500 : 10000 };
+  const K = 'ncg.' + (BUS || '') + (PREVIEW ? '.preview' : '') + '.';   // keys per bus, so two buses in one browser never mix
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  const auth = { 'x-bus-token': TOKEN || '', 'content-type': 'application/json' };
+  const url = (p) => p + (p.includes('?') ? '&' : '?') + 'bus=' + encodeURIComponent(BUS || '');
+  const msg = $('msg'), dbg = $('dbg'), scr = $('scr'), adz = $('adz');
+  function say(t, small) {
+    if (!t) { msg.style.display = 'none'; return; }
+    msg.replaceChildren(Object.assign(document.createElement('img'), { src: '/assets/logo.png', alt: 'NCG Express' }), document.createTextNode(t));
+    if (small) { const s = document.createElement('small'); s.textContent = small; msg.append(s); }
+    msg.style.display = 'flex';
+  }
+  if (!BUS || !TOKEN) { say('This screen is not set up yet', 'Open the NCG Player app, or the player link from the admin panel.'); return; }
+
+  // ----- offline media store (IndexedDB works on plain http as well as https)
+  const idb = new Promise((res, rej) => {
+    const r = indexedDB.open('ncg-player', 1);
+    r.onupgradeneeded = () => r.result.createObjectStore('media', { keyPath: 'url' });
+    r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error);
+  });
+  const tx = async (mode, fn) => { const d = await idb; return new Promise((res, rej) => {
+    const t = d.transaction('media', mode), out = fn(t.objectStore('media'));
+    t.oncomplete = () => res(out && 'result' in out ? out.result : undefined); t.onerror = () => rej(t.error); }); };
+  const mGet = (u) => tx('readonly', (s) => s.get(u));
+  const mPut = (rec) => tx('readwrite', (s) => s.put(rec));
+  const mKeys = () => tx('readonly', (s) => s.getAllKeys());
+  const mDel = (u) => tx('readwrite', (s) => s.delete(u));
+
+  // ----- state (moves queued plays from the old shared key, if any)
+  if (!PREVIEW && load('ncg.plays') && load('ncg.bus') === BUS) { store(K + 'plays', load('ncg.plays')); store('ncg.plays'); }
+  let manifest = null, have = new Set(), online = navigator.onLine, now = null, lastErr = '', dlText = '', firstPlayer = null;
+  try { manifest = JSON.parse(load(K + 'manifest') || 'null'); } catch (e) {}
+  let queue = []; try { queue = JSON.parse(load(K + 'plays') || '[]'); } catch (e) {}
+  const saveQ = () => { if (!PREVIEW) store(K + 'plays', JSON.stringify(queue.slice(-5000))); };
+
+  // ----- content sync: fetch manifest, download missing files, drop files no bus in this browser needs
+  async function sync() {
+    try {
+      const r = await fetch(url('/api/player/manifest'), { headers: auth, cache: 'no-store' });
+      if (r.status === 401) { say('This screen is not authorised', 'Ask head office to pair it again.'); online = false; return; }
+      if (!r.ok) throw new Error('manifest ' + r.status);
+      const m = await r.json(); online = true; lastErr = '';
+      manifest = m; store(K + 'manifest', JSON.stringify(m)); applyScreen();
+      maybeUpdatePlayer(m.player);
+    } catch (e) { online = false; lastErr = String(e.message || e); }
+    if (!manifest) return;
+    const keep = new Set();
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i);
+      if (/^ncg\..*\.manifest$/.test(k)) { try { JSON.parse(localStorage.getItem(k)).items.forEach((x) => keep.add(x.url)); } catch (e) {} }
+    }
+    manifest.items.forEach((x) => keep.add(x.url));
+    const stored = new Set(await mKeys());
+    let n = 0;
+    for (const it of manifest.items) {
+      if (stored.has(it.url)) continue;
+      if (!online) continue;
+      try {
+        dlText = `Downloading ${++n} of ${manifest.items.filter((x) => !stored.has(x.url)).length + n - 1}`;
+        const r = await fetch(it.url); if (!r.ok) throw new Error('media ' + r.status);
+        const blob = await r.blob();
+        if (it.bytes && blob.size !== it.bytes) throw new Error('size mismatch');
+        await mPut({ url: it.url, blob, bytes: blob.size }); stored.add(it.url);
+      } catch (e) { lastErr = String(e.message || e); }
+    }
+    dlText = '';
+    for (const u of stored) if (!keep.has(u)) { await mDel(u); stored.delete(u); }
+    have = new Set([...stored].filter((u) => manifest.items.some((x) => x.url === u)));
+  }
+  // When the server gets a new player version, move to it (only while online, so we never strand a bus offline).
+  function maybeUpdatePlayer(v) {
+    if (!v || PREVIEW) return;
+    if (qs.get('v') && qs.get('v') !== v) { const p = new URLSearchParams(location.search); p.set('v', v); location.replace(location.pathname + '?' + p); return; }
+    if (!qs.get('v')) { if (firstPlayer && firstPlayer !== v) location.reload(); firstPlayer = firstPlayer || v; }
+  }
+  const ready = () => (manifest ? manifest.items.filter((i) => have.has(i.url)) : []);
+
+  // ----- scheduling rules evaluated on the device, so they hold with no network
+  function eligible(it) {
+    const d = new Date(), today = d.toLocaleDateString('en-CA', { timeZone: manifest.tz || undefined });
+    if (it.starts && it.starts > today) return false;
+    if (it.ends && it.ends < today) return false;
+    if (it.hours) {
+      const parts = new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: manifest.tz || undefined }).format(d).split(':');
+      const m = +parts[0] % 24 * 60 + +parts[1], f = it.hours.from.split(':'), t = it.hours.to.split(':');
+      const a = +f[0] * 60 + +f[1], b = +t[0] * 60 + +t[1];
+      if (!(a <= b ? m >= a && m < b : m >= a || m < b)) return false;
+    }
+    return true;
+  }
+
+  // ----- screen furniture: layout, route bar, ticker, welcome lines, notice
+  let tickText = null, welcomes = [], welIdx = 0;
+  function applyScreen() {
+    const s = (manifest && manifest.screen) || {};
+    scr.className = (FORCE || s.layout) === 'full' ? 'full' : 'pid';
+    $('rno').textContent = BUS; $('rname').textContent = (s.route || '').replace(/\s+to\s+/i, '  →  ');
+    $('busno').replaceChildren(document.createTextNode('Bus ' + BUS), Object.assign(document.createElement('small'), { textContent: s.route || '' }));
+    $('idleT').textContent = s.welcome || 'Welcome aboard NCG Express';
+    welcomes = [s.welcome || 'Welcome aboard NCG Express', 'Enjoy your journey'];
+    const msgs = (s.messages || []).filter(Boolean), t = msgs.join('\u0000');
+    if (t !== tickText) {
+      tickText = t; const run = $('run'); run.replaceChildren();
+      (msgs.length ? msgs : ['Welcome aboard NCG Express']).forEach((m, i) => { if (i) run.append(Object.assign(document.createElement('em'), { textContent: '•' })); run.append(m); });
+      run.style.setProperty('--t', Math.max(18, Math.round(run.textContent.length / 4.5)) + 's');
+      run.style.animation = 'none'; void run.offsetWidth; run.style.animation = '';
+    }
+    showNotice();
+  }
+  let noticeOn = false, abortShow = null;
+  function showNotice() {
+    const n = manifest && manifest.notice, active = !!(n && n.until > Date.now());
+    if (active) { $('nm').textContent = n.text; const left = Math.max(0, Math.round((n.until - Date.now()) / 1000));
+      $('nc').textContent = `Ends in ${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}. Normal service resumes automatically.`; }
+    if (active !== noticeOn) { noticeOn = active; $('notice').classList.toggle('on', active); if (active && abortShow) abortShow(); }
+  }
+  function tickClock() {
+    const d = new Date(), tz = (manifest && manifest.tz) || undefined;
+    const tp = new Intl.DateTimeFormat('en-US', { hour: 'numeric', minute: '2-digit', hour12: true, timeZone: tz }).formatToParts(d);
+    const g = (t) => (tp.find((x) => x.type === t) || {}).value || '';
+    const hh = g('hour'), mm = g('minute'), ap = g('dayPeriod').replace(/\./g, '').toUpperCase(), key = hh + ':' + mm + ap;
+    const c = $('clk'); if (c.dataset.v !== key) { c.dataset.v = key; c.replaceChildren(hh, Object.assign(document.createElement('span'), { className: 'c', textContent: ':' }), mm, Object.assign(document.createElement('span'), { className: 'ap', textContent: ap })); }
+    $('dt').textContent = d.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', timeZone: tz });
+    const conn = $('conn'), items = manifest ? manifest.items : [];
+    conn.classList.toggle('off', !online);
+    $('connT').textContent = !online ? 'No signal · playing saved ads' : dlText || (have.size < items.length ? 'Getting the latest ads' : 'Online · up to date');
+    showNotice();
+  }
+  setInterval(tickClock, 1000);
+  setInterval(() => { if (scr.className !== 'pid' || welcomes.length < 2) return; const w = $('wel'); welIdx = (welIdx + 1) % welcomes.length; w.textContent = welcomes[welIdx]; w.classList.remove('swap'); void w.offsetWidth; w.classList.add('swap'); }, 9000);
+
+  // ----- playback with transitions
+  let idx = 0, turn = 0, current = null;
+  const zoneAspect = () => adz.clientWidth / Math.max(1, adz.clientHeight);
+  async function show(it, pos, total) {
+    const rec = await mGet(it.url); if (!rec) return 0;
+    const blobUrl = URL.createObjectURL(rec.blob), started = Date.now();
+    const layer = document.createElement('div'); layer.className = 'layer t' + (turn++ % 3);
+    let fg, dur = (it.duration || 10) * 1000;
+    if (it.kind === 'video') {
+      fg = document.createElement('video'); fg.muted = !SOUND; fg.playsInline = true; fg.autoplay = true; fg.preload = 'auto';
+      fg.setAttribute('muted', ''); fg.setAttribute('playsinline', '');
+    } else {
+      fg = document.createElement('img'); fg.decoding = 'async';
+      await new Promise((r) => { fg.onload = fg.onerror = r; fg.src = blobUrl; });
+      const ar = fg.naturalWidth / Math.max(1, fg.naturalHeight);
+      if (Math.abs(ar / zoneAspect() - 1) > 0.12) {          // odd shape: show it whole on a blurred copy of itself
+        const bd = document.createElement('img'); bd.className = 'bd'; bd.src = blobUrl; bd.alt = ''; layer.append(bd); fg.classList.add('contain');
+      } else layer.classList.add('kb');
+    }
+    fg.className += ' fg'; fg.alt = ''; layer.style.setProperty('--d', (dur / 1000 + 1) + 's'); layer.append(fg);
+    if (it.kind === 'video') fg.src = blobUrl;
+    adz.insertBefore(layer, adz.querySelector('.chrome'));
+    $('idle').classList.remove('on');
+    const old = current; current = { layer, blobUrl };
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      layer.classList.add('in');
+      if (old) { old.layer.classList.remove('in'); old.layer.classList.add('out'); setTimeout(() => { old.layer.remove(); URL.revokeObjectURL(old.blobUrl); }, 1000); }
+    }));
+    $('adv').textContent = it.advertiser || ''; $('cnt').textContent = total > 1 ? `${pos} of ${total}` : '';
+    const sp = $('spons'); sp.classList.remove('on'); void sp.offsetWidth; sp.classList.add('on');
+    const bar = $('prog'); const run = (ms) => { bar.classList.remove('run'); void bar.offsetWidth; bar.style.setProperty('--d', ms / 1000 + 's'); bar.classList.add('run'); };
+    if (it.kind === 'image') run(dur);
+    await new Promise((res) => {
+      let fin = false; const end = () => { if (!fin) { fin = true; abortShow = null; res(); } };
+      abortShow = end; fg.onerror = end;
+      if (it.kind === 'video') {
+        fg.onended = end;
+        fg.onloadedmetadata = () => { if (isFinite(fg.duration) && fg.duration > 0) { dur = fg.duration * 1000; run(dur); } };
+        fg.onloadeddata = () => fg.play().catch(() => { fg.muted = true; fg.play().catch(() => {}); });
+        setTimeout(end, ((it.duration || 30) + 4) * 1000);
+      } else setTimeout(end, dur);
+    });
+    if (it.kind === 'video') try { fg.pause(); } catch (e) {}
+    return Date.now() - started;
+  }
+  function idle(on) {
+    $('idle').classList.toggle('on', on);
+    if (on && current) { const c = current; current = null; c.layer.classList.add('out'); setTimeout(() => { c.layer.remove(); URL.revokeObjectURL(c.blobUrl); }, 1000); }
+    $('spons').classList.remove('on'); $('prog').classList.remove('run');
+  }
+  async function playLoop() {
+    for (;;) {
+      if (noticeOn) { now = null; await sleep(1000); continue; }
+      const list = manifest ? ready().filter(eligible) : [];
+      if (!list.length) { now = null; say(manifest ? '' : 'Getting ready', manifest ? '' : 'Downloading the first ads. This takes a moment.'); idle(true); await sleep(2000); continue; }
+      say('');
+      const pos = idx % list.length, it = list[pos]; idx++; now = it.id;
+      const startedAt = Date.now(), ms = await show(it, pos + 1, list.length);
+      if (!PREVIEW && ms >= Math.min(3000, (it.duration || 10) * 800)) {
+        queue.push({ cid: (crypto.randomUUID ? crypto.randomUUID() : startedAt + '-' + Math.random().toString(36).slice(2)), ad: it.id, at: startedAt, ms });
+        saveQ();
+      } else if (!ms) await sleep(500);
+    }
+  }
+
+  // ----- proof of play upload and heartbeat
+  let flushing = false;
+  async function flush() {
+    if (PREVIEW || flushing || !queue.length) return; flushing = true;
+    try {
+      const batch = queue.slice(0, 200);
+      const r = await fetch(url('/api/player/plays'), { method: 'POST', headers: auth, body: JSON.stringify({ plays: batch }), keepalive: true });
+      if (r.ok) { const { accepted } = await r.json(); const ok = new Set(accepted); queue = queue.filter((p) => !ok.has(p.cid)); saveQ(); online = true; }
+    } catch (e) { online = false; }
+    flushing = false;
+  }
+  async function beat() {
+    if (PREVIEW) return;
+    let free = null; try { const e = await navigator.storage.estimate(); free = Math.round((e.quota - e.usage) / 1048576); } catch (e) {}
+    try {
+      const items = manifest ? manifest.items : [];
+      const r = await fetch(url('/api/player/beat'), { method: 'POST', headers: auth, body: JSON.stringify({
+        version: manifest ? manifest.version : '', now, cached: items.filter((i) => have.has(i.url)).length, total: items.length, freeMb: free }) });
+      online = r.ok;
+    } catch (e) { online = false; }
+  }
+
+  // ----- start
+  if (manifest) applyScreen(); else applyScreen();
+  tickClock();
+  (async function syncLoop() { for (;;) { await sync(); await sleep(T.sync); } })();
+  (async function beatLoop() { await sleep(800); for (;;) { await beat(); await sleep(T.beat); } })();
+  (async function flushLoop() { for (;;) { await flush(); await sleep(T.flush); } })();
+  addEventListener('online', () => { online = true; sync(); flush(); beat(); });
+  addEventListener('offline', () => { online = false; });
+  playLoop();
+
+  // keep the screen awake where the browser allows it
+  const wake = async () => { try { await navigator.wakeLock.request('screen'); } catch (e) {} };
+  wake(); document.addEventListener('visibilitychange', () => { if (!document.hidden) wake(); });
+
+  // debug overlay: add &debug to the link, or press D
+  let showDbg = qs.has('debug');
+  addEventListener('keydown', (e) => { if (e.key === 'd' || e.key === 'D') showDbg = !showDbg; });
+  setInterval(() => {
+    dbg.style.display = showDbg ? 'block' : 'none'; if (!showDbg) return;
+    const it = manifest ? manifest.items : [];
+    dbg.textContent = `${BUS}  v${manifest ? manifest.version : '-'}  ${online ? 'online' : 'offline'}${PREVIEW ? '  preview' : ''}\n` +
+      `cached ${it.filter((i) => have.has(i.url)).length}/${it.length}  queued plays ${queue.length}  now ${now == null ? '-' : now}\n` +
+      (dlText ? dlText + '\n' : '') + (lastErr ? 'last error: ' + lastErr : '');
+  }, 1000);
+  addEventListener('mousemove', () => { document.body.style.cursor = 'default'; clearTimeout(window.__c); window.__c = setTimeout(() => { document.body.style.cursor = 'none'; }, 2000); });
+})();
+</script>
+</body>
+</html>

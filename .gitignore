@@ -1,0 +1,8 @@
+node_modules/
+data/
+test/shots/
+*.zip
+dist/
+ncg-desktop.cjs
+android/signing/
+android/build/

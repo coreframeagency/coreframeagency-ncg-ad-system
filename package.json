@@ -1,0 +1,33 @@
+{
+  "name": "ncg-bus-system",
+  "version": "0.1.0",
+  "private": true,
+  "description": "NCG Express in-bus advertising: admin panel, content sync, offline player, proof of play. Built by COREFRAME.",
+  "type": "module",
+  "engines": {
+    "node": ">=22.13"
+  },
+  "scripts": {
+    "start": "node --no-warnings server.js",
+    "test": "python3 test/e2e.py",
+    "build:windows": "node desktop/build.mjs",
+    "build:android": "python3 android/build_apk.py"
+  },
+  "dependencies": {
+    "express": "^4.21.2",
+    "multer": "^2.0.0",
+    "qrcode": "^1.5.4"
+  },
+  "pkg": {
+    "assets": [
+      "public/**/*",
+      "desktop/ncg.ico"
+    ],
+    "outputPath": "dist"
+  },
+  "devDependencies": {
+    "@yao-pkg/pkg": "^6.26.3",
+    "esbuild": "^0.25.12",
+    "resedit": "^2.0.3"
+  }
+}

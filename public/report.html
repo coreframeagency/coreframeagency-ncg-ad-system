@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<link rel="icon" href="/assets/favicon.png">
+<title>NCG Express · Proof-of-play report</title>
+<link rel="stylesheet" href="/assets/fonts.css">
+<style>
+/* A4 report. Light paper for printing, NCG navy header. */
+@page{size:A4;margin:12mm}
+*{box-sizing:border-box}
+body{margin:0;background:#E9EDF4;color:#0F172A;font:400 13px/1.5 Roboto,system-ui,sans-serif;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.bar{position:sticky;top:0;z-index:2;background:#0B1222;color:#fff;display:flex;gap:16px;align-items:center;justify-content:center;padding:12px 16px;font:500 14px Poppins,sans-serif}
+.bar button{font:600 14px Poppins,sans-serif;border:0;border-radius:8px;padding:10px 20px;cursor:pointer;background:#FFAA00;color:#0B1222}
+.bar button.g{background:transparent;color:#fff;border:1px solid #2E4266}
+.paper{width:210mm;min-height:297mm;margin:24px auto;background:#fff;box-shadow:0 20px 60px -20px rgba(11,18,34,.35);padding:0 0 16mm}
+.hd{background:#0B1222;color:#fff;padding:12mm 14mm 10mm;display:flex;justify-content:space-between;align-items:flex-start;gap:16px;position:relative}
+.hd::after{content:"";position:absolute;left:0;right:0;bottom:0;height:4px;background:#FFAA00}
+.hd img{height:40px}
+.hd .t{text-align:right}
+.hd h1{margin:0;font:600 22px/1.2 Poppins,sans-serif}
+.hd p{margin:4px 0 0;color:#AFC0D6}
+.sec{padding:8mm 14mm 0}
+.who{display:flex;justify-content:space-between;gap:16px;align-items:flex-end;border-bottom:1px solid #E2E8F0;padding-bottom:6mm}
+.who h2{margin:0;font:600 20px/1.2 Poppins,sans-serif}
+.who .m{color:#475569;text-align:right}
+.kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}
+.k{border:1px solid #E2E8F0;border-radius:10px;padding:12px 14px;border-top:3px solid #045CB4}
+.k:first-child{border-top-color:#FFAA00}
+.k b{display:block;font:600 24px/1.2 Poppins,sans-serif}
+.k span{color:#475569;font-size:11px;text-transform:uppercase;letter-spacing:.06em}
+h3{font:600 14px/1.3 Poppins,sans-serif;margin:0 0 8px;color:#0B1222}
+table{width:100%;border-collapse:collapse}
+th{text-align:left;font-weight:500;color:#475569;font-size:11px;text-transform:uppercase;letter-spacing:.06em;padding:6px 8px;border-bottom:1.5px solid #CBD5E1}
+td{padding:6px 8px;border-bottom:1px solid #EEF2F7}
+td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
+.share{display:flex;align-items:center;gap:8px}
+.share i{display:block;height:6px;border-radius:3px;background:#045CB4}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:24px}
+.note{color:#475569;font-size:11.5px;border-left:3px solid #FFAA00;padding:4px 0 4px 12px}
+.foot{padding:8mm 14mm 0;color:#64748B;font-size:11px;display:flex;justify-content:space-between}
+svg text{font-family:Roboto,sans-serif}
+.load{text-align:center;padding:80px;color:#475569}
+.avoid{break-inside:avoid}
+@media print{body{background:#fff}.bar{display:none}.paper{margin:0;box-shadow:none;width:auto;min-height:0}}
+</style>
+</head>
+<body>
+<div class="bar"><span>Proof-of-play report</span><button type="button" id="print">Save as PDF or print</button><button type="button" class="g" onclick="window.close()">Close</button></div>
+<div class="paper" id="paper"><div class="load">Preparing the report…</div></div>
+<script type="module" src="/assets/report.js"></script>
+</body>
+</html>
