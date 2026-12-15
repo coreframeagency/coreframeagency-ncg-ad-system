@@ -364,6 +364,7 @@ app.use('/media', express.static(UP, { maxAge: '365d', immutable: true, index: f
 app.use('/assets/fonts', express.static(path.join(__dirname, 'public/assets/fonts'), { maxAge: '365d', immutable: true }));
 app.use('/assets', express.static(path.join(__dirname, 'public/assets'), { maxAge: 0, setHeaders: (res, f) => { if (/logo\.png$/.test(f)) res.set('Cache-Control', 'public, max-age=31536000'); } }));
 app.use('/app', express.static(path.join(__dirname, 'public/app'), { maxAge: 0 }));
+app.get(['/NCG-Player.apk', '/player.apk'], (req, res) => res.download(path.join(__dirname, 'public/downloads/NCG-Player.apk'), 'NCG-Player.apk', { headers: { 'Content-Type': 'application/vnd.android.package-archive', 'Cache-Control': 'no-cache' } }));
 const page = (f) => (req, res) => { res.set('Cache-Control', 'no-store'); res.sendFile(path.join(__dirname, 'public', f)); };
 app.get('/', (req, res) => res.redirect('/admin'));
 app.get('/admin', page('admin.html'));
