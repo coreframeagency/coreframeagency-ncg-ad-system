@@ -141,7 +141,9 @@ html,body{margin:0;height:100%;background:#000;overflow:hidden;cursor:none;color
   const PREVIEW = qs.has('preview');                 // admin preview: no heartbeats, no play counting
   if (qs.get('bus') && !PREVIEW) { store('ncg.bus', BUS); store('ncg.token', TOKEN); }
   const FAST = qs.has('fast'), SOUND = qs.has('sound'), FORCE = qs.get('layout');
-  const T = { sync: FAST ? 2500 : 15000, beat: FAST ? 2000 : 30000, flush: FAST ? 1500 : 10000 };
+  // Data saving on 4G: the 30-second heartbeat says whether anything changed, so the full list is only fetched when it did
+  // (plus a safety check every 10 minutes). Preview mode has no heartbeat, so it checks every 15 seconds instead.
+  const T = { tick: FAST ? 1000 : 5000, full: FAST ? 2500 : (PREVIEW ? 15000 : 600000), beat: FAST ? 2000 : 30000, flush: FAST ? 1500 : 60000 };
   const K = 'ncg.' + (BUS || '') + (PREVIEW ? '.preview' : '') + '.';   // keys per bus, so two buses in one browser never mix
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const auth = { 'x-bus-token': TOKEN || '', 'content-type': 'application/json' };
@@ -171,7 +173,7 @@ html,body{margin:0;height:100%;background:#000;overflow:hidden;cursor:none;color
 
   // ----- state (moves queued plays from the old shared key, if any)
   if (!PREVIEW && load('ncg.plays') && load('ncg.bus') === BUS) { store(K + 'plays', load('ncg.plays')); store('ncg.plays'); }
-  let manifest = null, have = new Set(), online = navigator.onLine, now = null, lastErr = '', dlText = '', firstPlayer = null;
+  let wantSync = true, manifest = null, have = new Set(), online = navigator.onLine, now = null, lastErr = '', dlText = '', firstPlayer = null;
   try { manifest = JSON.parse(load(K + 'manifest') || 'null'); } catch (e) {}
   let queue = []; try { queue = JSON.parse(load(K + 'plays') || '[]'); } catch (e) {}
   const saveQ = () => { if (!PREVIEW) store(K + 'plays', JSON.stringify(queue.slice(-5000))); };
@@ -179,12 +181,15 @@ html,body{margin:0;height:100%;background:#000;overflow:hidden;cursor:none;color
   // ----- content sync: fetch manifest, download missing files, drop files no bus in this browser needs
   async function sync() {
     try {
-      const r = await fetch(url('/api/player/manifest'), { headers: auth, cache: 'no-store' });
+      const r = await fetch(url('/api/player/manifest') + (manifest ? '&v=' + encodeURIComponent(manifest.version) : ''), { headers: auth, cache: 'no-store' });
+      if (r.status === 204) { online = true; lastErr = ''; }
+      else {
       if (r.status === 401) { say('This screen is not authorised', 'Ask head office to pair it again.'); online = false; return; }
       if (!r.ok) throw new Error('manifest ' + r.status);
       const m = await r.json(); online = true; lastErr = '';
       manifest = m; store(K + 'manifest', JSON.stringify(m)); applyScreen();
       maybeUpdatePlayer(m.player);
+      }
     } catch (e) { online = false; lastErr = String(e.message || e); }
     if (!manifest) return;
     const keep = new Set();
@@ -209,6 +214,7 @@ html,body{margin:0;height:100%;background:#000;overflow:hidden;cursor:none;color
     dlText = '';
     for (const u of stored) if (!keep.has(u)) { await mDel(u); stored.delete(u); }
     have = new Set([...stored].filter((u) => manifest.items.some((x) => x.url === u)));
+    if (online && have.size < manifest.items.length) wantSync = true;   // a download failed: try again on the next tick
   }
   // When the server gets a new player version, move to it (only while online, so we never strand a bus offline).
   function maybeUpdatePlayer(v) {
@@ -356,16 +362,17 @@ html,body{margin:0;height:100%;background:#000;overflow:hidden;cursor:none;color
       const r = await fetch(url('/api/player/beat'), { method: 'POST', headers: auth, body: JSON.stringify({
         version: manifest ? manifest.version : '', now, cached: items.filter((i) => have.has(i.url)).length, total: items.length, freeMb: free }) });
       online = r.ok;
+      if (r.ok) { const j = await r.json(); if (!manifest || j.expected !== manifest.version) wantSync = true; if (j.player) maybeUpdatePlayer(j.player); }
     } catch (e) { online = false; }
   }
 
   // ----- start
   if (manifest) applyScreen(); else applyScreen();
   tickClock();
-  (async function syncLoop() { for (;;) { await sync(); await sleep(T.sync); } })();
+  (async function syncLoop() { let last = 0; for (;;) { if (wantSync || !online || Date.now() - last >= T.full) { wantSync = false; await sync(); last = Date.now(); } await sleep(T.tick); } })();
   (async function beatLoop() { await sleep(800); for (;;) { await beat(); await sleep(T.beat); } })();
   (async function flushLoop() { for (;;) { await flush(); await sleep(T.flush); } })();
-  addEventListener('online', () => { online = true; sync(); flush(); beat(); });
+  addEventListener('online', () => { online = true; wantSync = true; flush(); beat(); });
   addEventListener('offline', () => { online = false; });
   playLoop();
 

@@ -753,7 +753,9 @@ app.get('/api/player/manifest', (req, res) => {
   const bus = busFrom(req);
   if (!bus) return res.status(401).json({ error: 'Unknown bus or token' });
   res.set('Cache-Control', 'no-store');
-  res.json(manifestFor(bus));
+  const m = manifestFor(bus);
+  if (req.query.v && req.query.v === m.version) return res.status(204).end();   // nothing changed: no body, saves 4G data
+  res.json(m);
 });
 app.post('/api/player/beat', (req, res) => {
   const bus = busFrom(req);

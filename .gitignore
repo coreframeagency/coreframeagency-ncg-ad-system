@@ -6,3 +6,4 @@ dist/
 ncg-desktop.cjs
 android/signing/
 android/build/
+node_modules

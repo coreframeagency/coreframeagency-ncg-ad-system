@@ -239,7 +239,7 @@ def images():
 
 
 def main():
-    ap = argparse.ArgumentParser(); ap.add_argument('--out', default=os.path.join(ROOT, 'dist', 'NCG-Player.apk')); ap.add_argument('--version', default='1.0.0')
+    ap = argparse.ArgumentParser(); ap.add_argument('--out', default=os.path.join(ROOT, 'dist', 'NCG-Player.apk')); ap.add_argument('--version', default='1.0.2')
     a = ap.parse_args()
     code = int(''.join(f'{int(x):02d}' for x in a.version.split('.')))
     libs = compile_libs(); icon, banner = images()

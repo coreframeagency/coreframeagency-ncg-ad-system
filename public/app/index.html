@@ -49,6 +49,7 @@ a{color:var(--amber)}
 (function () {
   'use strict';
   var KEY = 'ncg.setup', root = document.getElementById('root');
+  var DEFAULT_SERVER = 'https://ncg-ad-system-c3xf.onrender.com';   // the NCG online server, so boxes need no typing
   var cfg = {}; try { cfg = JSON.parse(localStorage.getItem(KEY) || '{}') || {}; } catch (e) {}
   var save = function () { try { localStorage.setItem(KEY, JSON.stringify(cfg)); } catch (e) {} };
   var params = new URLSearchParams(location.search);
@@ -79,14 +80,15 @@ a{color:var(--amber)}
   }
   function normalise(s) {
     s = String(s || '').trim(); if (!s) return '';
-    if (!/^https?:\/\//i.test(s)) s = 'http://' + s;
+    // No scheme typed: office addresses (an IP, localhost or a :port) use http, web addresses use https.
+    if (!/^https?:\/\//i.test(s)) s = (/^(\d{1,3}(\.\d{1,3}){3}|localhost)(:|\/|$)|:\d+/i.test(s) ? 'http://' : 'https://') + s;
     try { var u = new URL(s); return u.origin; } catch (e) { return ''; }
   }
   function playerUrl() { return cfg.server + '/player?bus=' + encodeURIComponent(cfg.bus) + '&token=' + encodeURIComponent(cfg.token) + (cfg.player ? '&v=' + cfg.player : ''); }
 
   // ---------- 1. server address
   function askServer(errText) {
-    var input = el('input', { id: 'server', type: 'text', inputmode: 'url', autocapitalize: 'off', spellcheck: 'false', autocomplete: 'off', placeholder: '192.168.1.20:3000', value: cfg.server ? cfg.server.replace(/^http:\/\//, '') : '', autofocus: '' });
+    var input = el('input', { id: 'server', type: 'text', inputmode: 'url', autocapitalize: 'off', spellcheck: 'false', autocomplete: 'off', placeholder: DEFAULT_SERVER.replace(/^https:\/\//, ''), value: (cfg.server || DEFAULT_SERVER).replace(/^https?:\/\//, ''), autofocus: '' });
     var err = el('p', { class: 'err', role: 'alert', text: errText || '' });
     var go = el('button', { id: 'connect', type: 'submit', text: 'Connect' });
     var form = el('form', { class: 'card', novalidate: '', onsubmit: function (e) {
@@ -95,7 +97,7 @@ a{color:var(--amber)}
       go.disabled = true; go.textContent = 'Connecting…'; err.textContent = '';
       call(s, '/api/health').then(function (h) { if (!h || !h.ok) throw 0; cfg.server = s; cfg.player = h.player; save(); pair(); })
         .catch(function () { err.textContent = 'Could not reach ' + s + '. Check that the admin computer is on the same Wi-Fi and the app is running.'; go.disabled = false; go.textContent = 'Connect'; });
-    } }, el('label', { for: 'server', text: 'Server address' }), input, el('small', { text: 'Shown in the NCG Ad Control window on the admin computer, or your web address.' }), err,
+    } }, el('label', { for: 'server', text: 'Server address' }), input, el('small', { text: 'Already filled in with the NCG Express server. Change it only for an office test, using the address shown in the NCG Ad Control window.' }), err,
       el('div', { class: 'row' }, go, el('button', { type: 'button', class: 'ghost', text: 'I have a player link', onclick: askLink })));
     screen(el('h1', { text: 'Set up this screen' }), el('p', { text: 'Step 1 of 2. Connect to the NCG Express system.' }), form);
   }
