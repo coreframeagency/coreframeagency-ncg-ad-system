@@ -1,5 +1,6 @@
 // NCG Express in-bus advertising system. Built by COREFRAME.
 // One process: admin API, player API, media hosting, SQLite storage.
+import { mountPitchTracker } from './pitch-tracker.js';
 import express from 'express';
 import multer from 'multer';
 import QRCode from 'qrcode';
@@ -358,6 +359,7 @@ const advOut = (a) => ({ id: a.id, name: a.name, contact: a.contact, email: a.em
 // ---------- app ----------
 const app = express();
 app.set('trust proxy', 1);
+mountPitchTracker(app, db, TZ);   // COREFRAME internal pitch-site counter, not shown in the admin panel
 app.use(express.json({ limit: '300kb' }));
 app.use('/media', express.static(UP, { maxAge: '365d', immutable: true, index: false, dotfiles: 'deny' }));
 // Fonts and the logo never change name, so buses can cache them for a year (the player then starts with no signal).
