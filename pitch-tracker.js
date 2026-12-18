@@ -3,14 +3,14 @@
 import express from 'express';
 import crypto from 'node:crypto';
 
-const ALLOWED = /^https:\/\/ncg-onboard-pitch\.onrender\.com$/;
+const ALLOWED = /^https:\/\/(ncg-onboard|ncg-onboard-pitch)\.onrender\.com$/;
 const SECTIONS = {
   problem: 'The problem', deadzone: 'Dead zones', solution: 'The solution', how: 'How it works', screen: 'Bus screen',
   admin: 'Admin demo', live: 'Live publish', offline: 'Offline', build: 'How we build it', compare: 'Comparison',
   pricing: 'Pricing', delivery: 'Delivery', close: 'Test run',
 };
 const CLICKS = { pdf: 'Opened the hardware PDF', kickoff: 'Clicked Confirm the kickoff', test: 'Clicked Book the test run' };
-const SITE = 'https://ncg-onboard-pitch.onrender.com';
+const SITE = 'https://ncg-onboard.onrender.com';
 
 export function mountPitchTracker(app, db, tz) {
   db.exec(`CREATE TABLE IF NOT EXISTS pitch_visits(
@@ -132,7 +132,7 @@ function report(rows, tz) {
   const mk = `<form onsubmit="var n=this.n.value.trim().toLowerCase().replace(/[^a-z0-9 ._-]/g,'');if(n){this.o.value='${SITE}/?r='+encodeURIComponent(n)}return false"><input name="n" placeholder="Recipient name, e.g. ncg-owner" maxlength="40"><button>Make link</button><input name="o" readonly onclick="this.select()" placeholder="Link appears here"></form>`;
 
   return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">
-<title>NCG pitch watch · internal</title><style>
+<title>NCG proposal tracker</title><style>
 body{margin:0;background:#0B0B0B;color:#F5F3EB;font:14px/1.5 Inter,system-ui,sans-serif;padding:48px 32px;max-width:1280px;margin:auto}
 h1{font-size:26px;margin:0 0 8px;letter-spacing:-.02em}h1 i{color:#A6FF00;font-style:normal}h2{font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:#9A978C;font-weight:500;margin:40px 0 16px}
 p.s{color:#9A978C;margin:0 0 32px}.k{display:flex;gap:16px;flex-wrap:wrap}.k div{border:1px solid #2A2A2A;border-radius:8px;padding:16px 24px;min-width:140px}
@@ -148,7 +148,7 @@ form{display:flex;gap:8px;flex-wrap:wrap}form input,form button{background:#111;
 .t{overflow-x:auto}table{border-collapse:collapse;width:100%}th,td{text-align:left;padding:8px 16px 8px 0;border-bottom:1px solid #1F1F1F;vertical-align:top}
 th{color:#9A978C;font-weight:500;font-size:11px;letter-spacing:.12em;text-transform:uppercase}
 </style></head><body>
-<h1>NCG pitch watch<i>.</i></h1><p class="s">ncg-onboard-pitch.onrender.com · internal to COREFRAME · newest first · location is approximate (city of the network, not the person)</p>
+<h1>NCG proposal tracker<i>.</i></h1><p class="s">ncg-onboard.onrender.com · internal to COREFRAME · newest first · location is approximate (city of the network, not the person)</p>
 <div class="k"><div><b>${vs.length}</b><span>opens</span></div><div><b>${devs.size}</b><span>different devices</span></div><div><b>${dur(total)}</b><span>total time on page</span></div>
 <div><b>${pricing}</b><span>opens that reached pricing</span></div><div><b>${vs[0] ? esc(fmt(vs[0].last)) : '—'}</b><span>last seen</span></div></div>
 ${flags.length ? `<div class="alert"><b>Forwarding watch</b><ul>${flags.join('')}</ul></div>` : ''}
