@@ -17,10 +17,10 @@ export function mountPitchTracker(app, db, tz) {
     vid TEXT PRIMARY KEY, dev TEXT, first INTEGER NOT NULL, last INTEGER NOT NULL,
     secs INTEGER DEFAULT 0, scroll INTEGER DEFAULT 0, seen TEXT DEFAULT '[]', ua TEXT, ref TEXT, ip TEXT, width INTEGER)`);
   const have = new Set(db.prepare('PRAGMA table_info(pitch_visits)').all().map((c) => c.name));
-  for (const [col, def] of [['rcpt', "TEXT DEFAULT ''"], ['place', "TEXT DEFAULT ''"], ['st', "TEXT DEFAULT '{}'"], ['clicks', "TEXT DEFAULT '[]'"]]) {
+  for (const [col, def] of [['rcpt', "TEXT DEFAULT ''"], ['place', "TEXT DEFAULT ''"], ['st', "TEXT DEFAULT '{}'"], ['clicks', "TEXT DEFAULT '[]'"], ['tz', "TEXT DEFAULT ''"], ['lang', "TEXT DEFAULT ''"]]) {
     if (!have.has(col)) db.exec(`ALTER TABLE pitch_visits ADD COLUMN ${col} ${def}`);
   }
-  const up = db.prepare(`INSERT INTO pitch_visits(vid,dev,first,last,secs,scroll,seen,ua,ref,ip,width,rcpt,st,clicks) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+  const up = db.prepare(`INSERT INTO pitch_visits(vid,dev,first,last,secs,scroll,seen,ua,ref,ip,width,rcpt,st,clicks,tz,lang) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
     ON CONFLICT(vid) DO UPDATE SET last=excluded.last, secs=MAX(secs,excluded.secs), scroll=MAX(scroll,excluded.scroll),
       seen=excluded.seen, st=excluded.st, clicks=excluded.clicks`);
   const setPlace = db.prepare('UPDATE pitch_visits SET place=? WHERE vid=?');
@@ -35,7 +35,7 @@ export function mountPitchTracker(app, db, tz) {
     try {
       const r = await fetch(`https://ipwho.is/${encodeURIComponent(ip)}?fields=success,city,region,country,connection`, { signal: AbortSignal.timeout(4000) });
       const j = await r.json();
-      if (j && j.success) p = [j.city, j.country].filter(Boolean).join(', ') + (j.connection && j.connection.isp ? ` · ${j.connection.isp}` : '');
+      if (j && j.success) p = [j.city, j.country].filter(Boolean).join(', ') + (j.connection ? ` · ${[j.connection.org, j.connection.isp].filter((x, i, a) => x && a.indexOf(x) === i).join(' / ')}` : '');
     } catch { /* leave blank; the address is still stored */ }
     if (geo.size > 2000) geo.clear();
     geo.set(ip, p);
@@ -60,9 +60,10 @@ export function mountPitchTracker(app, db, tz) {
     const clicks = Array.isArray(b.clicks) ? b.clicks.filter((c) => c in CLICKS).slice(0, 6) : [];
     const rcpt = String(b.r || '').toLowerCase().replace(/[^a-z0-9 ._-]/g, '').slice(0, 40);
     const isNew = !known.get(vid);
-    const ip = String(req.ip || '').slice(0, 64);
+    const ip = String(req.get('cf-connecting-ip') || req.ip || '').split(',')[0].trim().slice(0, 64);
+    const tz2 = String(b.tz || '').replace(/[^A-Za-z0-9_/+-]/g, '').slice(0, 40), lang = String(b.lang || '').replace(/[^A-Za-z0-9-]/g, '').slice(0, 12);
     up.run(vid, dev, now, now, num(b.secs, 86400), num(b.scroll, 100), JSON.stringify(seen), ua,
-      String(b.ref || '').slice(0, 200), ip, num(b.w, 10000), rcpt, JSON.stringify(st), JSON.stringify(clicks));
+      String(b.ref || '').slice(0, 200), ip, num(b.w, 10000), rcpt, JSON.stringify(st), JSON.stringify(clicks), tz2, lang);
     if (isNew) place(ip).then((p) => { if (p) setPlace.run(p, vid); });
   });
 
@@ -122,7 +123,7 @@ function report(rows, tz) {
 
   const rowsHtml = vs.map((v) => {
     const top = Object.entries(v.stO).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([k, s]) => `${SECTIONS[k]} ${dur(s)}`).join(', ');
-    return `<tr><td>${esc(fmt(v.first))}</td><td>${esc(v.rcpt || '—')}</td><td>${esc(v.place || 'locating…')}</td><td>${esc(device(v.ua || '', v.width))}</td><td>${dur(v.secs || 0)}</td><td>${v.scroll || 0}%</td>
+    return `<tr><td>${esc(fmt(v.first))}</td><td>${esc(v.rcpt || '—')}</td><td>${esc(v.place || 'locating…')}</td><td>${esc(device(v.ua || '', v.width))}<br><span class="m" style="font-size:12px">${esc([v.tz, v.lang].filter(Boolean).join(' · '))}</span></td><td>${dur(v.secs || 0)}</td><td>${v.scroll || 0}%</td>
       <td class="m">${esc(top || '—')}${v.clickL.length ? `<br><b class="c">${esc(v.clickL.map((c) => CLICKS[c]).join(' · '))}</b>` : ''}</td><td class="m">${esc(v.ip)}${v.ref ? `<br>from ${esc(v.ref.replace(/^https?:\/\//, '').slice(0, 40))}` : ''}</td></tr>`;
   }).join('');
 
