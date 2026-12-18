@@ -67,17 +67,25 @@ a{color:var(--amber)}
 
   // JSONP: works from the app's built-in page and from any server address, with no CORS setup.
   var seq = 0;
-  function call(server, path, ms) {
+  function jsonpCall(server, path, ms) {
     return new Promise(function (res, rej) {
       var name = '__ncg' + (++seq), s = document.createElement('script'), done = false;
       var fin = function (err, data) { if (done) return; done = true; delete window[name]; s.remove(); err ? rej(err) : res(data); };
       window[name] = function (d) { fin(null, d); };
       s.onerror = function () { fin(new Error('unreachable')); };
-      setTimeout(function () { fin(new Error('timeout')); }, ms || 6000);
+      setTimeout(function () { fin(new Error('timeout')); }, ms || 15000);
       s.src = server + path + (path.indexOf('?') < 0 ? '?' : '&') + 'cb=' + name + '&t=' + Date.now();
       document.head.append(s);
     });
   }
+  function fetchCall(server, path, ms) {
+    var c = window.AbortController ? new AbortController() : null, t = c && setTimeout(function () { c.abort(); }, ms || 15000);
+    return fetch(server + path + (path.indexOf('?') < 0 ? '?' : '&') + 't=' + Date.now(), { cache: 'no-store', signal: c ? c.signal : undefined })
+      .then(function (r) { if (!r.ok) throw new Error('http ' + r.status); return r.json(); })
+      .then(function (d) { clearTimeout(t); return d; }, function (e) { clearTimeout(t); throw e; });
+  }
+  // Script tag first; if the phone blocks it, fall back to a normal request.
+  function call(server, path, ms) { return jsonpCall(server, path, ms).catch(function () { return fetchCall(server, path, ms); }); }
   function normalise(s) {
     s = String(s || '').trim(); if (!s) return '';
     // No scheme typed: office addresses (an IP, localhost or a :port) use http, web addresses use https.
