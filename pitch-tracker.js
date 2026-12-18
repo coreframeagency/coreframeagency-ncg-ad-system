@@ -9,7 +9,7 @@ const SECTIONS = {
   admin: 'Admin demo', live: 'Live publish', offline: 'Offline', build: 'How we build it', compare: 'Comparison',
   pricing: 'Pricing', delivery: 'Delivery', close: 'Test run',
 };
-const CLICKS = { pdf: 'Opened the hardware PDF', kickoff: 'Clicked Confirm the kickoff', test: 'Clicked Book the test run' };
+const CLICKS = { print: 'Printed or saved the page', copy: 'Copied text from the page', pdf: 'Opened the hardware PDF', kickoff: 'Clicked Confirm the kickoff', test: 'Clicked Book the test run' };
 const SITE = 'https://ncg-onboard.onrender.com';
 
 export function mountPitchTracker(app, db, tz) {
@@ -17,10 +17,10 @@ export function mountPitchTracker(app, db, tz) {
     vid TEXT PRIMARY KEY, dev TEXT, first INTEGER NOT NULL, last INTEGER NOT NULL,
     secs INTEGER DEFAULT 0, scroll INTEGER DEFAULT 0, seen TEXT DEFAULT '[]', ua TEXT, ref TEXT, ip TEXT, width INTEGER)`);
   const have = new Set(db.prepare('PRAGMA table_info(pitch_visits)').all().map((c) => c.name));
-  for (const [col, def] of [['rcpt', "TEXT DEFAULT ''"], ['place', "TEXT DEFAULT ''"], ['st', "TEXT DEFAULT '{}'"], ['clicks', "TEXT DEFAULT '[]'"], ['tz', "TEXT DEFAULT ''"], ['lang', "TEXT DEFAULT ''"]]) {
+  for (const [col, def] of [['rcpt', "TEXT DEFAULT ''"], ['place', "TEXT DEFAULT ''"], ['st', "TEXT DEFAULT '{}'"], ['clicks', "TEXT DEFAULT '[]'"], ['tz', "TEXT DEFAULT ''"], ['lang', "TEXT DEFAULT ''"], ['vn', 'INTEGER DEFAULT 1'], ['nt', "TEXT DEFAULT ''"], ['sz', "TEXT DEFAULT ''"]]) {
     if (!have.has(col)) db.exec(`ALTER TABLE pitch_visits ADD COLUMN ${col} ${def}`);
   }
-  const up = db.prepare(`INSERT INTO pitch_visits(vid,dev,first,last,secs,scroll,seen,ua,ref,ip,width,rcpt,st,clicks,tz,lang) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+  const up = db.prepare(`INSERT INTO pitch_visits(vid,dev,first,last,secs,scroll,seen,ua,ref,ip,width,rcpt,st,clicks,tz,lang,vn,nt,sz) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
     ON CONFLICT(vid) DO UPDATE SET last=excluded.last, secs=MAX(secs,excluded.secs), scroll=MAX(scroll,excluded.scroll),
       seen=excluded.seen, st=excluded.st, clicks=excluded.clicks`);
   const setPlace = db.prepare('UPDATE pitch_visits SET place=? WHERE vid=?');
@@ -57,13 +57,13 @@ export function mountPitchTracker(app, db, tz) {
     if (/bot|crawl|spider|preview|headless/i.test(ua)) return;
     const now = Date.now(), num = (v, max) => Math.max(0, Math.min(max, Math.round(Number(v) || 0)));
     const st = {}; if (b.st && typeof b.st === 'object') for (const k of Object.keys(SECTIONS)) if (b.st[k]) st[k] = num(b.st[k], 86400);
-    const clicks = Array.isArray(b.clicks) ? b.clicks.filter((c) => c in CLICKS).slice(0, 6) : [];
+    const clicks = Array.isArray(b.clicks) ? b.clicks.filter((c) => c in CLICKS).slice(0, 8) : [];
     const rcpt = String(b.r || '').toLowerCase().replace(/[^a-z0-9 ._-]/g, '').slice(0, 40);
     const isNew = !known.get(vid);
     const ip = String(req.get('cf-connecting-ip') || req.ip || '').split(',')[0].trim().slice(0, 64);
     const tz2 = String(b.tz || '').replace(/[^A-Za-z0-9_/+-]/g, '').slice(0, 40), lang = String(b.lang || '').replace(/[^A-Za-z0-9-]/g, '').slice(0, 12);
     up.run(vid, dev, now, now, num(b.secs, 86400), num(b.scroll, 100), JSON.stringify(seen), ua,
-      String(b.ref || '').slice(0, 200), ip, num(b.w, 10000), rcpt, JSON.stringify(st), JSON.stringify(clicks), tz2, lang);
+      String(b.ref || '').slice(0, 200), ip, num(b.w, 10000), rcpt, JSON.stringify(st), JSON.stringify(clicks), tz2, lang, num(b.vn, 9999) || 1, String(b.nt || '').replace(/[^a-z0-9-]/gi, '').slice(0, 10), String(b.sz || '').replace(/[^0-9x@.]/g, '').slice(0, 20));
     if (isNew) place(ip).then((p) => { if (p) setPlace.run(p, vid); });
   });
 
@@ -123,7 +123,7 @@ function report(rows, tz) {
 
   const rowsHtml = vs.map((v) => {
     const top = Object.entries(v.stO).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([k, s]) => `${SECTIONS[k]} ${dur(s)}`).join(', ');
-    return `<tr><td>${esc(fmt(v.first))}</td><td>${esc(v.rcpt || '—')}</td><td>${esc(v.place || 'locating…')}</td><td>${esc(device(v.ua || '', v.width))}<br><span class="m" style="font-size:12px">${esc([v.tz, v.lang].filter(Boolean).join(' · '))}</span></td><td>${dur(v.secs || 0)}</td><td>${v.scroll || 0}%</td>
+    return `<tr><td>${esc(fmt(v.first))}</td><td>${esc(v.rcpt || '—')}</td><td>${esc(v.place || 'locating…')}</td><td>${esc(device(v.ua || '', v.width))}<br><span class="m" style="font-size:12px">${esc([v.vn > 1 ? `visit ${v.vn}` : 'first visit', v.nt, v.sz, v.tz, v.lang].filter(Boolean).join(' · '))}</span></td><td>${dur(v.secs || 0)}</td><td>${v.scroll || 0}%</td>
       <td class="m">${esc(top || '—')}${v.clickL.length ? `<br><b class="c">${esc(v.clickL.map((c) => CLICKS[c]).join(' · '))}</b>` : ''}</td><td class="m">${esc(v.ip)}${v.ref ? `<br>from ${esc(v.ref.replace(/^https?:\/\//, '').slice(0, 40))}` : ''}</td></tr>`;
   }).join('');
 
